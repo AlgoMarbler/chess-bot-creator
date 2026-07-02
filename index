@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Chess Bot Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+  :root{
+    --bg:#e8edf2;
+    --paper:#ffffff;
+    --ink:#1c2733;
+    --muted:#6b7681;
+    --line:#dde3e9;
+    --white-accent:#2f8fd1;
+    --black-accent:#df5a47;
+    --accent:#37a352;
+    --accent-dark:#2c8a44;
+    --good:#37a352;
+    --bad:#df5a47;
+    --chip:#f4f6f8;
+    --chip-border:#ccd6dd;
+    --sq-light:#f0efd8;
+    --sq-dark:#6f9a56;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:'Quicksand',sans-serif;
+    display:flex;
+    flex-direction:row;
+    padding:16px 22px 14px;
+    gap:16px;
+    overflow:hidden;
+  }
+
+  /* ============ LEFT: title, board, panels ============ */
+  .app-left{
+    flex:1 1 auto;
+    min-width:0;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    min-height:0;
+  }
+
+  .top-bar{flex:0 0 auto;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
+  h1{
+    font-family:'Baloo 2',sans-serif;
+    font-size:22px;
+    font-weight:700;
+    margin:0;
+    color:var(--ink);
+    letter-spacing:.2px;
+  }
+  .sub{color:var(--muted);font-size:13px;font-weight:500;}
+
+  .main-row{
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    gap:16px;
+    align-items:stretch;
+    justify-content:center;
+    overflow:hidden;
+  }
+
+  .side-panel{
+    background:var(--paper);
+    border:1.5px solid var(--line);
+    border-left:4px solid var(--white-accent);
+    border-radius:12px;
+    padding:13px 15px;
+    flex:0 0 340px;
+    width:340px;
+    max-width:340px;
+    min-width:340px;
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+    overflow-y:auto;
+    overflow-x:hidden;
+  }
+  .side-panel.white-side{
+    border-color:#dfe6ec;
+  }
+  .side-panel.black-side{
+    border-left-color:var(--black-accent);
+  }
+  .side-panel h2{
+    font-family:'Baloo 2',sans-serif;
+    font-size:16px;
+    margin:0 0 10px;
+    display:flex;
+    align-items:center;
+    gap:7px;
+    flex:0 0 auto;
+  }
+  .piece-dot{width:12px;height:12px;border-radius:50%;display:inline-block;border:1.5px solid var(--ink);flex:0 0 12px;}
+  .white-side .piece-dot{background:#fff;box-shadow:0 0 0 1px #fff, 0 1px 2px rgba(0,0,0,.25);}
+  .black-side .piece-dot{background:var(--ink);}
+
+  select.type-select{
+    width:100%;
+    max-width:100%;
+    font-family:'Baloo 2',sans-serif;
+    font-size:13px;
+    padding:7px 10px;
+    border-radius:9px;
+    border:1.5px solid var(--line);
+    background:var(--paper);
+    color:var(--ink);
+    margin-bottom:10px;
+    cursor:pointer;
+    flex:0 0 auto;
+  }
+
+  .bot-config{display:none;min-height:0;flex-direction:column;min-width:0;}
+  .bot-config.active{display:flex;}
+
+  .bank-section h3, .hierarchy-section h3{
+    font-family:'Baloo 2',sans-serif;
+    font-size:10.5px;
+    letter-spacing:.5px;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin:7px 0 7px;
+    flex:0 0 auto;
+  }
+  .bank-wrap{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:4px;flex:0 0 auto;min-width:0;}
+
+  .chip{
+    position:relative;
+    background:var(--chip);
+    border:1.5px solid var(--chip-border);
+    border-radius:8px;
+    padding:5px 8px;
+    font-size:10.5px;
+    font-weight:700;
+    color:var(--ink);
+    cursor:grab;
+    user-select:none;
+    max-width:100%;
+    white-space:nowrap;
+  }
+  .chip:hover{border-color:var(--white-accent);background:#eef6fc;}
+  .black-side .chip:hover{border-color:var(--black-accent);background:#fdeeec;}
+  .chip:active{cursor:grabbing;}
+
+  /* Tooltip is rendered as a single fixed-position element appended to <body>
+     (see JS) so it always sits above every other element and is never
+     clipped by a scrolling panel. */
+  #global-tooltip{
+    position:fixed;
+    background:var(--ink);
+    color:#fff;
+    padding:8px 11px;
+    border-radius:10px;
+    font-size:11.5px;
+    font-weight:600;
+    line-height:1.4;
+    width:200px;
+    text-align:center;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .1s ease;
+    z-index:9999;
+    box-shadow:0 8px 20px rgba(0,0,0,.30);
+  }
+  #global-tooltip.visible{opacity:1;}
+
+  .hierarchy-section{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;min-width:0;}
+  ol#hierarchy-white, ol#hierarchy-black{list-style:none;margin:0;padding:0;min-height:36px;overflow-y:auto;overflow-x:hidden;flex:0 1 auto;}
+  .hier-item{
+    background:var(--chip);
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    padding:7px 9px;
+    margin-bottom:6px;
+    font-size:11px;
+    display:flex;
+    align-items:center;
+    gap:6px;
+    cursor:grab;
+    min-width:0;
+  }
+  .hier-item.dragging{opacity:.35;}
+  .hier-rank{font-family:'Baloo 2',sans-serif;font-weight:700;color:var(--accent-dark);width:14px;flex:0 0 14px;font-size:11px;}
+  .hier-text{flex:1;line-height:1.35;min-width:0;overflow-wrap:anywhere;}
+  .hier-text select{
+    font-family:'Quicksand',sans-serif;
+    font-weight:700;
+    font-size:10.5px;
+    border-radius:7px;
+    border:1.5px solid var(--white-accent);
+    padding:1px 4px;
+    background:#fff;
+    color:var(--ink);
+    max-width:100%;
+  }
+  .black-side .hier-text select{border-color:var(--black-accent);}
+  .hier-number-input{
+    font-family:'Quicksand',sans-serif;
+    font-weight:700;
+    font-size:10.5px;
+    border-radius:7px;
+    border:1.5px solid var(--white-accent);
+    padding:1px 5px;
+    width:52px;
+    background:#fff;
+    color:var(--ink);
+  }
+  .black-side .hier-number-input{border-color:var(--black-accent);}
+  .hier-remove{
+    background:var(--bad);
+    color:#fff;
+    border:none;
+    border-radius:50%;
+    width:18px;height:18px;
+    font-size:9.5px;
+    font-weight:700;
+    line-height:1;
+    cursor:pointer;
+    flex:0 0 18px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:0;
+  }
+  .fallback-line{
+    font-size:10px;
+    color:var(--muted);
+    font-weight:600;
+    padding:7px 9px;
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    margin-top:6px;
+    flex:0 0 auto;
+  }
+  .drop-hint{font-size:11px;color:var(--muted);text-align:center;padding:10px 4px;}
+
+  .bot-io{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap;flex:0 0 auto;}
+  .io-btn{
+    flex:1 1 auto;
+    font-family:'Baloo 2',sans-serif;
+    font-size:10.5px;
+    text-align:center;
+    border:1.5px solid var(--line);
+    border-radius:9px;
+    padding:7px 6px;
+    background:var(--paper);
+    color:var(--ink);
+    cursor:pointer;
+    min-width:0;
+  }
+  .io-btn:hover{border-color:var(--white-accent);}
+  .black-side .io-btn:hover{border-color:var(--black-accent);}
+  .io-btn input{display:none;}
+
+  /* Center column */
+  .center-col{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:0;min-width:0;}
+  #board{
+    width:min(80vh, 660px);
+    height:min(80vh, 660px);
+    max-width:100%;
+    display:grid;
+    grid-template-columns:repeat(8,1fr);
+    grid-template-rows:repeat(8,1fr);
+    border:4px solid var(--ink);
+    border-radius:8px;
+    overflow:hidden;
+    box-shadow:0 2px 10px rgba(28,39,51,.14);
+    flex:0 0 auto;
+  }
+  .square{position:relative;display:flex;align-items:center;justify-content:center;font-size:clamp(18px,7vh,58px);user-select:none;}
+  .square.light{background:var(--sq-light);}
+  .square.dark{background:var(--sq-dark);}
+  .piece-w{
+    color:#ffffff;
+    -webkit-text-stroke:1px #1c2733;
+    text-shadow:0 1px 3px rgba(0,0,0,.45), 0 0 1px rgba(0,0,0,.6);
+    filter:drop-shadow(0 1px 0 rgba(0,0,0,.2));
+  }
+  .piece-b{
+    color:#171a1c;
+    text-shadow:0 0 2px rgba(255,255,255,.5);
+  }
+
+  .status-line{
+    font-family:'Baloo 2',sans-serif;
+    font-size:14.5px;
+    background:var(--paper);
+    border:1.5px solid var(--line);
+    border-radius:12px;
+    padding:7px 16px;
+    flex:0 0 auto;
+  }
+
+  .controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;flex:0 0 auto;}
+  button, .file-btn{
+    font-family:'Baloo 2',sans-serif;
+    font-size:12.5px;
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    padding:7px 14px;
+    background:var(--paper);
+    color:var(--ink);
+    cursor:pointer;
+    transition:border-color .12s ease, transform .05s ease;
+  }
+  button.primary{background:var(--accent);border-color:var(--accent-dark);color:#fff;}
+  button.primary:hover{filter:brightness(1.06);}
+  button:hover{border-color:var(--white-accent);}
+  button:active{transform:translateY(1px);}
+  select.delay-select{
+    font-family:'Quicksand',sans-serif;font-weight:700;
+    border:1.5px solid var(--line);border-radius:9px;padding:5px 8px;background:var(--paper);
+  }
+
+  /* ============ RIGHT: move log sidebar ============ */
+  .log-section{
+    flex:0 0 280px;
+    width:280px;
+    max-width:280px;
+    background:var(--paper);
+    border:1.5px solid var(--line);
+    border-radius:12px;
+    padding:13px 15px;
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+  }
+  .log-section h3{
+    font-family:'Baloo 2',sans-serif;
+    margin:0 0 9px;
+    font-size:13.5px;
+    font-weight:700;
+    letter-spacing:.3px;
+    color:var(--muted);
+    text-transform:uppercase;
+    flex:0 0 auto;
+    padding-bottom:8px;
+    border-bottom:1.5px solid var(--line);
+  }
+  #log-list{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;min-height:0;}
+  .log-entry{border-bottom:1px solid var(--line);padding:7px 2px;font-size:12px;}
+  .log-entry:last-child{border-bottom:none;}
+  .log-entry b{color:var(--accent-dark);}
+  .top3{margin-top:3px;font-size:11px;color:var(--muted);}
+  .top3 span{display:inline-block;margin-right:9px;}
+
+  @media (max-width:1100px){
+    body{overflow:auto;height:auto;flex-direction:column;}
+    .app-left{overflow:visible;}
+    .main-row{flex-direction:column;align-items:center;overflow:visible;}
+    .side-panel{max-width:520px;width:100%;min-width:0;max-height:none;overflow:visible;}
+    #board{width:min(90vw,420px);height:min(90vw,420px);}
+    .log-section{flex:0 0 auto;width:100%;max-width:none;max-height:220px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="app-left">
+  <div class="top-bar">
+    <h1>Chess Bot Lab</h1>
+    <div class="sub">Build simple rule-following chess bots and watch them battle it out!</div>
+  </div>
+
+  <div class="main-row">
+
+    <!-- WHITE PANEL -->
+    <div class="side-panel white-side" id="panel-white">
+      <h2><span class="piece-dot"></span> White</h2>
+      <select class="type-select" id="select-white-type">
+        <option value="human" selected>Human</option>
+        <option value="bot">Bot</option>
+      </select>
+
+      <div class="bot-config" id="config-white">
+        <div class="bank-section">
+          <h3>Rule Bank (hover to preview, tap to add)</h3>
+          <div class="bank-wrap" id="bank-white"></div>
+        </div>
+        <div class="hierarchy-section">
+          <h3>This Bot's Rule Order</h3>
+          <ol id="hierarchy-white"></ol>
+          <div class="fallback-line">If no rule decides, the first available legal move is played</div>
+        </div>
+        <div class="bot-io">
+          <button class="io-btn" id="btn-export-white">Export Bot</button>
+          <label class="io-btn file-btn">Import Bot
+            <input type="file" id="file-import-white" accept="application/json">
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER: BOARD -->
+    <div class="center-col">
+      <div id="board"></div>
+      <div class="status-line" id="status"></div>
+      <div class="controls">
+        <label style="font-family:'Baloo 2',sans-serif;font-size:13px;">Bot pace:
+          <select class="delay-select" id="select-delay">
+            <option value="0">0s</option>
+            <option value="1" selected>1s</option>
+            <option value="3">3s</option>
+            <option value="5">5s</option>
+            <option value="10">10s</option>
+          </select>
+        </label>
+        <button class="primary" id="btn-playpause">Pause</button>
+        <button id="btn-reset">Reset Game</button>
+      </div>
+    </div>
+
+    <!-- BLACK PANEL -->
+    <div class="side-panel black-side" id="panel-black">
+      <h2><span class="piece-dot"></span> Black</h2>
+      <select class="type-select" id="select-black-type">
+        <option value="human">Human</option>
+        <option value="bot" selected>Bot</option>
+      </select>
+
+      <div class="bot-config active" id="config-black">
+        <div class="bank-section">
+          <h3>Rule Bank (hover to preview, tap to add)</h3>
+          <div class="bank-wrap" id="bank-black"></div>
+        </div>
+        <div class="hierarchy-section">
+          <h3>This Bot's Rule Order</h3>
+          <ol id="hierarchy-black"></ol>
+          <div class="fallback-line">If no rule decides, the first available legal move is played</div>
+        </div>
+        <div class="bot-io">
+          <button class="io-btn" id="btn-export-black">Export Bot</button>
+          <label class="io-btn file-btn">Import Bot
+            <input type="file" id="file-import-black" accept="application/json">
+          </label>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- MOVE LOG (right sidebar) -->
+<div class="log-section">
+  <h3>Move Log</h3>
+  <div id="log-list"></div>
+</div>
+
+<div id="global-tooltip"></div>
+
+<script>
+/* =========================================================
+   RULE DEFINITIONS
+   ========================================================= */
+const PIECE_VALUE = { p:1, n:3, b:3, r:5, q:9, k:0 };
+const PIECE_NAME = { p:'pawn', n:'knight', b:'bishop', r:'rook', q:'queen', k:'king' };
+const X_OPTIONS = [-100,-50,-20,-15,-10,-8,-5,-3,-2,-1,1,2,3,5,8,10,15,20,50,100]
+  .map(v=>({ value:v, label:(v>0?'+':'')+v }));
+const PIECE_OPTIONS = ['p','n','b','r','q','k'].map(p=>({ value:p, label:PIECE_NAME[p] }));
+
+function cloneAndMove(game, m){
+  try{
+    const g2 = new Chess(game.fen());
+    const res = g2.move(m.san);
+    return res ? g2 : null;
+  }catch(e){ return null; }
+}
+
+// Is the square the piece just landed on capturable for free next move?
+function isHanging(game, m){
+  const g2 = cloneAndMove(game, m);
+  if(!g2) return false;
+  const oppMoves = g2.moves({verbose:true});
+  const attackers = oppMoves.filter(x=>x.to===m.to);
+  if(attackers.length===0) return false;
+  const g3 = new Chess(g2.fen());
+  g3.move(attackers[0].san);
+  const myMoves = g3.moves({verbose:true});
+  return !myMoves.some(x=>x.to===m.to);
+}
+
+// Is a piece sitting on `square` (belonging to `color`) currently capturable for free,
+// as things stand right now (before the mover's move)?
+function isSquareHanging(game, square, color){
+  const parts = game.fen().split(' ');
+  parts[1] = color==='w' ? 'b' : 'w';
+  parts[3] = '-';
+  let g2;
+  try{ g2 = new Chess(parts.join(' ')); }catch(e){ return false; }
+  const oppMoves = g2.moves({verbose:true});
+  const attackers = oppMoves.filter(x=>x.to===square);
+  if(attackers.length===0) return false;
+  const g3 = new Chess(g2.fen());
+  g3.move(attackers[0].san);
+  const myMoves = g3.moves({verbose:true});
+  return !myMoves.some(x=>x.to===square);
+}
+
+// After move m, is the square m.to guarded by another one of the mover's own pieces
+// (i.e. if the opponent captures it, the mover can recapture)?
+function isDefended(game, m){
+  const g2 = cloneAndMove(game, m);
+  if(!g2) return false;
+  g2.remove(m.to);
+  const parts = g2.fen().split(' ');
+  parts[1] = m.color;
+  parts[3] = '-';
+  let g3;
+  try{ g3 = new Chess(parts.join(' ')); }catch(e){ return false; }
+  const myMoves = g3.moves({verbose:true});
+  return myMoves.some(x=>x.to===m.to);
+}
+
+const RULE_DEFS = {
+  scoreMate: {
+    kind:'score', label:'Score {points} for a checkmating move',
+    fields:[{key:'points', options:X_OPTIONS, default:100}],
+    evaluate:(g,m,c,f)=>{ const g2=cloneAndMove(g,m); return (g2 && g2.in_checkmate()) ? f.points : 0; }
+  },
+  scoreCapture: {
+    kind:'score', label:'Score {points} for any capture',
+    fields:[{key:'points', options:X_OPTIONS, default:10}],
+    evaluate:(g,m,c,f)=> m.captured ? f.points : 0
+  },
+  scorePieceCapture: {
+    kind:'score', label:'Score {points} for a {piece} capture',
+    fields:[
+      {key:'piece', options:PIECE_OPTIONS, default:'q'},
+      {key:'points', options:X_OPTIONS, default:15}
+    ],
+    evaluate:(g,m,c,f)=> (m.captured && m.piece===f.piece) ? f.points : 0
+  },
+  scoreCastle: {
+    kind:'score', label:'Score {points} for castling',
+    fields:[{key:'points', options:X_OPTIONS, default:15}],
+    evaluate:(g,m,c,f)=> (m.flags.includes('k')||m.flags.includes('q')) ? f.points : 0
+  },
+  scoreCenter: {
+    kind:'score', label:'Score {points} for moving to a center square (d4, d5, e4, e5)',
+    fields:[{key:'points', options:X_OPTIONS, default:5}],
+    evaluate:(g,m,c,f)=> ['d4','d5','e4','e5'].includes(m.to) ? f.points : 0
+  },
+  scoreCheck: {
+    kind:'score', label:'Score {points} for a move that gives check',
+    fields:[{key:'points', options:X_OPTIONS, default:8}],
+    evaluate:(g,m,c,f)=>{ const g2=cloneAndMove(g,m); return (g2 && g2.in_check()) ? f.points : 0; }
+  },
+  scoreCheckDefended: {
+    kind:'score', label:'Score {points} for a defended check (guarded by another piece)',
+    fields:[{key:'points', options:X_OPTIONS, default:12}],
+    evaluate:(g,m,c,f)=>{ const g2=cloneAndMove(g,m); if(!g2 || !g2.in_check()) return 0; return isDefended(g,m) ? f.points : 0; }
+  },
+  scoreCheckSafe: {
+    kind:'score', label:"Score {points} for a safe check (the piece can't be captured for free)",
+    fields:[{key:'points', options:X_OPTIONS, default:15}],
+    evaluate:(g,m,c,f)=>{ const g2=cloneAndMove(g,m); if(!g2 || !g2.in_check()) return 0; return !isHanging(g,m) ? f.points : 0; }
+  },
+  scoreEscape: {
+    kind:'score', label:'Score {points} for moving a threatened piece to safety',
+    fields:[{key:'points', options:X_OPTIONS, default:10}],
+    evaluate:(g,m,c,f)=> (isSquareHanging(g, m.from, c) && !isHanging(g,m)) ? f.points : 0
+  },
+  scoreCaptureHigher: {
+    kind:'score', label:'Score {points} for capturing a higher-value piece',
+    fields:[{key:'points', options:X_OPTIONS, default:10}],
+    evaluate:(g,m,c,f)=> (m.captured && PIECE_VALUE[m.captured]>PIECE_VALUE[m.piece]) ? f.points : 0
+  },
+  execThreshold: {
+    kind:'threshold', label:'If the highest score so far is at least {points}, play it',
+    fields:[{key:'points', type:'number', default:10, title:'Type a number'}]
+  },
+  execHighest: {
+    kind:'execute', mode:'max', label:'Play the move with the highest score so far', fields:[]
+  },
+  execRandom: {
+    kind:'random', label:'Play a random legal move', fields:[]
+  }
+};
+
+/* =========================================================
+   BOT ENGINE (deterministic tie-breaking, no hidden randomness)
+   ========================================================= */
+function computeBotMove(game, rules, color){
+  const legalMoves = game.moves({verbose:true});
+  if(legalMoves.length===0) return null;
+  const scores = {};
+  legalMoves.forEach(m=> scores[m.san]=0);
+
+  for(const rule of rules){
+    const def = RULE_DEFS[rule.type];
+    if(!def) continue;
+    if(def.kind==='score'){
+      legalMoves.forEach(m=>{ scores[m.san] += def.evaluate(game,m,color,rule.sel); });
+    } else if(def.kind==='threshold'){
+      const vals = legalMoves.map(m=> scores[m.san]);
+      const max = Math.max(...vals);
+      if(max >= rule.sel.points){
+        const tied = legalMoves.filter(m=> scores[m.san]===max);
+        const chosen = tied[0];
+        const sorted = [...legalMoves].sort((a,b)=> scores[b.san]-scores[a.san]);
+        return { move: chosen, reasonLabel: labelFor(def, rule), top3: sorted.slice(0,3).map(m=>({san:m.san,score:scores[m.san]})) };
+      }
+    } else if(def.kind==='execute'){
+      const vals = legalMoves.map(m=> scores[m.san]);
+      const target = def.mode==='max' ? Math.max(...vals) : Math.min(...vals);
+      const tied = legalMoves.filter(m=> scores[m.san]===target);
+      const chosen = tied[0];
+      const sorted = [...legalMoves].sort((a,b)=> def.mode==='max' ? scores[b.san]-scores[a.san] : scores[a.san]-scores[b.san]);
+      return { move: chosen, reasonLabel: labelFor(def, rule), top3: sorted.slice(0,3).map(m=>({san:m.san,score:scores[m.san]})) };
+    } else if(def.kind==='random'){
+      const chosen = legalMoves[Math.floor(Math.random()*legalMoves.length)];
+      return { move: chosen, reasonLabel: labelFor(def, rule), top3: null };
+    }
+  }
+  const chosen = legalMoves[0];
+  return { move: chosen, reasonLabel: 'No rule decided, so the first legal move was played', top3: null };
+}
+
+function labelFor(def, rule){
+  let text = def.label;
+  (def.fields||[]).forEach(f=>{
+    const val = rule.sel ? rule.sel[f.key] : undefined;
+    let display;
+    if(f.type==='number'){
+      display = (typeof val==='number' && val>0 ? '+' : '') + val;
+    } else {
+      const opt = f.options.find(o=>o.value===val);
+      display = opt ? opt.label : val;
+    }
+    text = text.replace('{'+f.key+'}', display);
+  });
+  return text;
+}
+
+/* =========================================================
+   STATE, default setup is Human (White) vs Bot (Black)
+   ========================================================= */
+let game = new Chess();
+let whiteConfig = { type:'human', rules: [] };
+let blackConfig = { type:'bot', rules: [
+  { id:'r1', type:'scoreMate', sel:{points:100} },
+  { id:'r2', type:'scoreCaptureHigher', sel:{points:15} },
+  { id:'r3', type:'scoreCapture', sel:{points:10} },
+  { id:'r4', type:'scoreCheckSafe', sel:{points:12} },
+  { id:'r5', type:'scoreCenter', sel:{points:5} },
+  { id:'r6', type:'execHighest', sel:{} }
+]};
+let selectedSquare = null;
+let legalTargets = [];
+let paused = false;
+let gameOver = false;
+
+const PIECE_UNICODE = {
+  w:{p:'♙',n:'♘',b:'♗',r:'♖',q:'♕',k:'♔'},
+  b:{p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'}
+};
+
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const logList = document.getElementById('log-list');
+
+/* =========================================================
+   BOARD RENDER
+   ========================================================= */
+function renderBoard(){
+  const arr = game.board();
+  boardEl.innerHTML = '';
+  for(let r=0;r<8;r++){
+    for(let f=0;f<8;f++){
+      const file = 'abcdefgh'[f];
+      const rank = 8-r;
+      const sq = file+rank;
+      const div = document.createElement('div');
+      div.className = 'square ' + (((r+f)%2===0) ? 'light':'dark');
+      div.dataset.square = sq;
+      const piece = arr[r][f];
+      if(piece){
+        div.textContent = PIECE_UNICODE[piece.color][piece.type];
+        div.classList.add('piece-'+piece.color);
+      }
+      if(selectedSquare===sq) div.style.outline = '3px solid var(--white-accent)';
+      if(legalTargets.includes(sq)) div.style.boxShadow = 'inset 0 0 0 4px rgba(47,143,209,.55)';
+      div.addEventListener('click', ()=> onSquareClick(sq));
+      boardEl.appendChild(div);
+    }
+  }
+}
+
+function onSquareClick(sq){
+  if(gameOver) return;
+  const turnColor = game.turn();
+  const cfg = turnColor==='w' ? whiteConfig : blackConfig;
+  if(cfg.type !== 'human') return;
+
+  if(selectedSquare){
+    if(legalTargets.includes(sq)){
+      doHumanMove(selectedSquare, sq);
+      selectedSquare = null; legalTargets = [];
+      renderBoard();
+      afterMove();
+      return;
+    }
+  }
+  const piece = game.get(sq);
+  if(piece && piece.color===turnColor){
+    selectedSquare = sq;
+    legalTargets = game.moves({square:sq, verbose:true}).map(m=>m.to);
+  } else {
+    selectedSquare = null; legalTargets = [];
+  }
+  renderBoard();
+}
+
+function doHumanMove(from,to){
+  const res = game.move({from,to,promotion:'q'});
+  if(res){
+    logMove(res.color, {move:res, reasonLabel:'Human move', top3:null});
+  }
+}
+
+/* =========================================================
+   BOT TURN HANDLING
+   ========================================================= */
+function makeBotMove(color){
+  const cfg = color==='w' ? whiteConfig : blackConfig;
+  const result = computeBotMove(game, cfg.rules, color);
+  if(!result) return;
+  game.move(result.move.san);
+  logMove(color, result);
+  renderBoard();
+  afterMove();
+}
+
+function afterMove(){
+  updateStatus();
+  if(game.game_over()){ gameOver = true; return; }
+  gameOver = false;
+  scheduleNext();
+}
+
+function scheduleNext(){
+  if(paused || gameOver) return;
+  const turnColor = game.turn();
+  const cfg = turnColor==='w' ? whiteConfig : blackConfig;
+  if(cfg.type === 'bot'){
+    const delay = parseFloat(document.getElementById('select-delay').value) * 1000;
+    setTimeout(()=>{
+      if(paused || gameOver) return;
+      makeBotMove(turnColor);
+    }, delay);
+  }
+}
+
+function updateStatus(){
+  let msg = '';
+  if(game.in_checkmate()){
+    msg = `Checkmate. ${game.turn()==='w'?'Black':'White'} wins.`;
+  } else if(game.in_draw()){
+    msg = 'Draw.';
+  } else if(game.in_check()){
+    msg = `${game.turn()==='w'?'White':'Black'} to move, in check.`;
+  } else {
+    msg = `${game.turn()==='w'?'White':'Black'} to move.`;
+  }
+  statusEl.textContent = msg;
+}
+
+function logMove(color, result){
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  let html = `<b>${color==='w'?'White':'Black'}</b> played <b>${result.move.san}</b>, <span style="color:var(--muted)">${result.reasonLabel}</span>`;
+  if(result.top3){
+    html += `<div class="top3">Top scored moves: ` + result.top3.map(t=>`<span>${t.san}: ${t.score}</span>`).join('') + `</div>`;
+  }
+  entry.innerHTML = html;
+  logList.prepend(entry);
+}
+
+/* =========================================================
+   GLOBAL TOOLTIP, a single fixed-position element appended to
+   <body>, positioned via JS on hover so it can never be clipped
+   by a panel's overflow:auto and always renders above everything.
+   ========================================================= */
+const globalTooltip = document.getElementById('global-tooltip');
+
+function showTooltip(targetEl, text){
+  globalTooltip.textContent = text;
+  globalTooltip.classList.add('visible');
+  const rect = targetEl.getBoundingClientRect();
+  const tw = 200;
+  let left = rect.left + rect.width/2 - tw/2;
+  left = Math.max(8, Math.min(left, window.innerWidth - tw - 8));
+  let top = rect.bottom + 8;
+  // flip above if it would overflow the bottom of the viewport
+  const estHeight = 60;
+  if(top + estHeight > window.innerHeight - 8){
+    top = rect.top - estHeight - 8;
+  }
+  globalTooltip.style.left = left + 'px';
+  globalTooltip.style.top = top + 'px';
+}
+
+function hideTooltip(){
+  globalTooltip.classList.remove('visible');
+}
+
+/* =========================================================
+   PANEL CONFIG (inline, no modal)
+   ========================================================= */
+function shortChipLabel(type){
+  const names = {
+    scoreMate:'Checkmate', scoreCapture:'Capture', scorePieceCapture:'Piece capture',
+    scoreCastle:'Castle', scoreCenter:'Center move', scoreCheck:'Check',
+    scoreCheckDefended:'Defended check', scoreCheckSafe:'Safe check',
+    scoreEscape:'Escape danger', scoreCaptureHigher:'Bigger capture',
+    execThreshold:'Score threshold', execHighest:'Play highest score', execRandom:'Play random move'
+  };
+  return names[type] || type;
+}
+
+function previewLabel(def){
+  let text = def.label;
+  (def.fields||[]).forEach(f=>{
+    text = text.replace('{'+f.key+'}', f.key==='piece' ? 'a chosen piece' : '__');
+  });
+  return text;
+}
+
+function buildBank(color){
+  const wrap = document.getElementById('bank-'+color);
+  wrap.innerHTML = '';
+  Object.keys(RULE_DEFS).forEach(type=>{
+    const def = RULE_DEFS[type];
+    const suffix = (def.kind==='score'||def.kind==='threshold') ? ' +' : '';
+    const chip = document.createElement('div');
+    chip.className = 'chip';
+    chip.draggable = true;
+    chip.dataset.type = type;
+    chip.innerHTML = `<span>${shortChipLabel(type)}${suffix}</span>`;
+    chip.addEventListener('dragstart', e=>{ e.dataTransfer.setData('text/plain', type); hideTooltip(); });
+    chip.addEventListener('click', ()=> addRule(color, type));
+    chip.addEventListener('mouseenter', ()=> showTooltip(chip, previewLabel(def)));
+    chip.addEventListener('mouseleave', hideTooltip);
+    wrap.appendChild(chip);
+  });
+}
+
+function addRule(color, type){
+  const cfg = color==='white' ? whiteConfig : blackConfig;
+  const def = RULE_DEFS[type];
+  const sel = {};
+  (def.fields||[]).forEach(f=> sel[f.key]=f.default);
+  cfg.rules.push({ id:'r'+Date.now()+Math.random().toString(36).slice(2,6), type, sel });
+  renderHierarchy(color);
+  scheduleNext();
+}
+
+function removeRule(color, id){
+  const cfg = color==='white' ? whiteConfig : blackConfig;
+  cfg.rules = cfg.rules.filter(r=>r.id!==id);
+  renderHierarchy(color);
+  scheduleNext();
+}
+
+function renderHierarchy(color){
+  const cfg = color==='white' ? whiteConfig : blackConfig;
+  const list = document.getElementById('hierarchy-'+color);
+  list.innerHTML = '';
+  if(cfg.rules.length===0){
+    const hint = document.createElement('div');
+    hint.className = 'drop-hint';
+    hint.textContent = 'Drag rules here, or tap a chip above';
+    list.appendChild(hint);
+  }
+  cfg.rules.forEach((rule, idx)=>{
+    const def = RULE_DEFS[rule.type];
+    const li = document.createElement('li');
+    li.className = 'hier-item';
+    li.draggable = true;
+    li.dataset.id = rule.id;
+
+    const rank = document.createElement('span');
+    rank.className = 'hier-rank';
+    rank.textContent = (idx+1)+'.';
+    li.appendChild(rank);
+
+    const textSpan = document.createElement('span');
+    textSpan.className = 'hier-text';
+
+    let remaining = def.label;
+    (def.fields||[]).forEach(f=>{
+      const token = '{'+f.key+'}';
+      const pos = remaining.indexOf(token);
+      const before = pos>-1 ? remaining.slice(0,pos) : remaining;
+      remaining = pos>-1 ? remaining.slice(pos+token.length) : '';
+      textSpan.appendChild(document.createTextNode(before));
+      if(f.type==='number'){
+        const num = document.createElement('input');
+        num.type = 'number';
+        num.className = 'hier-number-input';
+        num.value = rule.sel[f.key];
+        num.title = f.title || 'Type a number';
+        num.addEventListener('input', ()=>{
+          const val = parseFloat(num.value);
+          rule.sel[f.key] = isNaN(val) ? 0 : val;
+          scheduleNext();
+        });
+        textSpan.appendChild(num);
+      } else {
+        const sel = document.createElement('select');
+        f.options.forEach(o=>{
+          const opt = document.createElement('option');
+          opt.value = o.value; opt.textContent = o.label;
+          if(o.value===rule.sel[f.key]) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        sel.addEventListener('change', ()=>{
+          const raw = sel.value;
+          const matchOpt = f.options.find(o=> String(o.value)===raw);
+          rule.sel[f.key] = matchOpt ? matchOpt.value : raw;
+          scheduleNext();
+        });
+        textSpan.appendChild(sel);
+      }
+    });
+    textSpan.appendChild(document.createTextNode(remaining));
+    li.appendChild(textSpan);
+
+    const rm = document.createElement('button');
+    rm.className = 'hier-remove';
+    rm.textContent = '✕';
+    rm.addEventListener('click', ()=> removeRule(color, rule.id));
+    li.appendChild(rm);
+
+    li.addEventListener('dragstart', e=>{
+      li.classList.add('dragging');
+      e.dataTransfer.setData('text/reorder', rule.id);
+      e.dataTransfer.setData('text/color', color);
+    });
+    li.addEventListener('dragend', ()=> li.classList.remove('dragging'));
+    li.addEventListener('dragover', e=> e.preventDefault());
+    li.addEventListener('drop', e=>{
+      e.preventDefault(); e.stopPropagation();
+      handleDrop(e, color, rule.id);
+    });
+
+    list.appendChild(li);
+  });
+}
+
+function handleDrop(e, color, targetId){
+  const cfg = color==='white' ? whiteConfig : blackConfig;
+  const reorderId = e.dataTransfer.getData('text/reorder');
+  const newType = e.dataTransfer.getData('text/plain');
+  if(reorderId){
+    const fromIdx = cfg.rules.findIndex(r=>r.id===reorderId);
+    const toIdx = targetId ? cfg.rules.findIndex(r=>r.id===targetId) : cfg.rules.length;
+    if(fromIdx>-1){
+      const [moved] = cfg.rules.splice(fromIdx,1);
+      const insertAt = toIdx>fromIdx ? toIdx-1 : toIdx;
+      if(targetId) cfg.rules.splice(Math.max(insertAt,0),0,moved);
+      else cfg.rules.push(moved);
+      renderHierarchy(color);
+      scheduleNext();
+    }
+  } else if(newType && RULE_DEFS[newType]){
+    addRule(color, newType);
+  }
+}
+
+['white','black'].forEach(color=>{
+  const list = document.getElementById('hierarchy-'+color);
+  list.addEventListener('dragover', e=> e.preventDefault());
+  list.addEventListener('drop', e=>{
+    e.preventDefault();
+    handleDrop(e, color, null);
+  });
+});
+
+document.getElementById('select-white-type').addEventListener('change', e=>{
+  whiteConfig.type = e.target.value;
+  document.getElementById('config-white').classList.toggle('active', e.target.value==='bot');
+  scheduleNext();
+});
+document.getElementById('select-black-type').addEventListener('change', e=>{
+  blackConfig.type = e.target.value;
+  document.getElementById('config-black').classList.toggle('active', e.target.value==='bot');
+  scheduleNext();
+});
+
+/* =========================================================
+   GAME CONTROLS
+   ========================================================= */
+document.getElementById('btn-playpause').addEventListener('click', function(){
+  paused = !paused;
+  this.textContent = paused ? 'Play' : 'Pause';
+  if(!paused) scheduleNext();
+});
+
+document.getElementById('btn-reset').addEventListener('click', ()=>{
+  game = new Chess();
+  gameOver = false;
+  selectedSquare = null; legalTargets = [];
+  logList.innerHTML = '';
+  renderBoard();
+  updateStatus();
+  scheduleNext();
+});
+
+/* =========================================================
+   EXPORT / IMPORT, per bot, from that bot's own panel
+   ========================================================= */
+function exportBot(color){
+  const cfg = color==='white' ? whiteConfig : blackConfig;
+  const json = JSON.stringify(cfg, null, 2);
+  const blob = new Blob([json], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = color+'_bot.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function importBot(color, file){
+  const reader = new FileReader();
+  reader.onload = evt=>{
+    try{
+      const data = JSON.parse(evt.target.result);
+      if(!data || !Array.isArray(data.rules)) throw new Error('missing a rules array');
+      const newCfg = { type: data.type==='human' ? 'human' : 'bot', rules: data.rules };
+      if(color==='white'){
+        whiteConfig = newCfg;
+        document.getElementById('select-white-type').value = whiteConfig.type;
+        document.getElementById('config-white').classList.toggle('active', whiteConfig.type==='bot');
+        renderHierarchy('white');
+      } else {
+        blackConfig = newCfg;
+        document.getElementById('select-black-type').value = blackConfig.type;
+        document.getElementById('config-black').classList.toggle('active', blackConfig.type==='bot');
+        renderHierarchy('black');
+      }
+      scheduleNext();
+    }catch(err){
+      alert('That file didn\'t look like a valid bot export: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+document.getElementById('btn-export-white').addEventListener('click', ()=> exportBot('white'));
+document.getElementById('file-import-white').addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if(file) importBot('white', file);
+  e.target.value = '';
+});
+document.getElementById('btn-export-black').addEventListener('click', ()=> exportBot('black'));
+document.getElementById('file-import-black').addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if(file) importBot('black', file);
+  e.target.value = '';
+});
+
+/* =========================================================
+   INIT
+   ========================================================= */
+buildBank('white');
+buildBank('black');
+renderHierarchy('white');
+renderHierarchy('black');
+renderBoard();
+updateStatus();
+scheduleNext();
+</script>
+</body>
+</html>
